@@ -1,0 +1,31 @@
+@import '../../shared/ui/tokens.scss';
+
+.version {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $space-s $space-m;
+    margin: 0 0 $space-m;
+    font-family: $font-family;
+
+    p {
+        margin: 0;
+        color: $color-muted;
+        font-size: $font-size-small;
+    }
+}
+
+.viewing {
+    display: grid;
+    gap: $space-s;
+    max-width: 1200px;
+    margin: 0 0 $space-m;
+    font-family: $font-family;
+}
+
+.viewingActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $space-s;
+}
+

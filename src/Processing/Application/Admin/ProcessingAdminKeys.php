@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Processing\Application\Admin;
+
+/**
+ * @internal
+ */
+final class ProcessingAdminKeys
+{
+    public const string SECURITY_CONTEXT = 'yiggle.hive.processing';
+
+    public const string RESOURCE_KEY_FAILED_MESSAGES = 'hive_failed_messages';
+
+    public const string LIST_KEY_FAILED_MESSAGES = 'hive_failed_messages_list';
+
+    /**
+     * The tabs other contexts add are its children.
+     */
+    public const string VIEW = 'yiggle_hive.processing';
+
+    public const string API = '/admin/api/hive/processing';
+
+    public const string OVERVIEW_VIEW_TYPE = 'yiggle_hive.processing_overview';
+}

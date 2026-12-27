@@ -1,0 +1,94 @@
+// Free of React so they can be tested on their own.
+
+const BUTTON_VARIANTS = ['primary', 'accent', 'secondary', 'ghost'];
+
+/** The keys of the button's style module that apply, in order. */
+export function buttonClasses({ variant = 'secondary', small = false, iconOnly = false, loading = false } = {}) {
+  if (!BUTTON_VARIANTS.includes(variant)) {
+    throw new Error(`Unknown button variant "${variant}".`);
+  }
+
+  return ['button', variant, small && 'small', iconOnly && 'icon', loading && 'loading'].filter(Boolean);
+}
+
+/** Leaves out what is not set, so a condition can stand in the list. */
+export function classNames(...names) {
+  return names.filter(Boolean).join(' ');
+}
+
+const COUNT_CAP = 999;
+
+/** Null when there is nothing to count. */
+export function countText(count) {
+  if (!Number.isInteger(count) || count < 0) {
+    return null;
+  }
+
+  return count > COUNT_CAP ? `${COUNT_CAP}+` : String(count);
+}
+
+/** "Jan de Vries" reads "JV", an e-mail address its first letter. */
+export function initialsOf(name) {
+  const words = String(name ?? '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) {
+    return '?';
+  }
+
+  const first = Array.from(words[0])[0];
+  const last = words.length > 1 ? Array.from(words[words.length - 1])[0] : '';
+
+  return `${first}${last}`.toLocaleUpperCase();
+}
+
+/** The same person always gets the same colour, on every screen and after every reload. */
+export function colorIndexOf(key, count) {
+  let hash = 0;
+  for (const character of String(key ?? '').trim().toLowerCase()) {
+    hash = (hash * 31 + character.codePointAt(0)) >>> 0;
+  }
+
+  return hash % count;
+}
+
+/** The next one, or the new last one. */
+export function focusAfterRemoval(removedIndex, remaining) {
+  if (remaining === 0) {
+    return null;
+  }
+
+  return Math.min(removedIndex, remaining - 1);
+}
+
+export function isOutside(target, elements) {
+  return !elements.some((element) => element && element.contains(target));
+}
+
+const MENU_KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
+
+/** Wraps at the ends; null for any other key. */
+export function menuFocusIndex(key, current, count) {
+  if (!MENU_KEYS.includes(key) || count === 0) {
+    return null;
+  }
+  if (key === 'Home') {
+    return 0;
+  }
+  if (key === 'End') {
+    return count - 1;
+  }
+  if (current < 0) {
+    return key === 'ArrowDown' ? 0 : count - 1;
+  }
+
+  return (current + (key === 'ArrowDown' ? 1 : -1) + count) % count;
+}
+
+/** "Show: To do · 4", the button that opens the menu of views. */
+export function viewMenuLabel(label, view) {
+  if (!view) {
+    return label;
+  }
+  const count = countText(view.count);
+
+  return count === null ? `${label}: ${view.label}` : `${label}: ${view.label} · ${count}`;
+}

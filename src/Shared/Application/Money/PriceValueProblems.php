@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Shared\Application\Money;
+
+/**
+ * @internal
+ */
+final class PriceValueProblems
+{
+    /**
+     * @param string $owner what the price belongs to, e.g. `option "Adult" of field "Ticket"`
+     * @return list<string>
+     */
+    public static function of(mixed $price, string $owner): array
+    {
+        if ($price === null || $price === '') {
+            return [];
+        }
+
+        $normalized = \is_string($price) ? str_replace(['€', ' ', ','], ['', '', '.'], trim($price)) : $price;
+        if (! is_numeric($normalized)) {
+            return [\sprintf('The price of %s is not a number.', $owner)];
+        }
+
+        return (float) $normalized < 0 ? [\sprintf('The price of %s is negative.', $owner)] : [];
+    }
+}

@@ -1,0 +1,56 @@
+// Summary formulas that say the same sentences as AdminMailSection and CustomerMailSection::summary() in PHP. Free of
+// React and Sulu so node tests cover it.
+
+const isOn = (switched) => switched !== false;
+const needsAttention = (data, summary) => summary?.parameters?.state === 'missing';
+
+/** Top-level fields of every step; `null` when no such question exists. */
+export function fieldLabel(steps, name) {
+  if (typeof name !== 'string' || name === '') {
+    return null;
+  }
+  for (const step of Array.isArray(steps) ? steps : []) {
+    for (const field of Array.isArray(step?.fields) ? step.fields : []) {
+      if (field?.name === name) {
+        const label = typeof field.label === 'string' ? field.label.trim() : '';
+
+        return label === '' ? name : label;
+      }
+    }
+  }
+
+  return null;
+}
+
+/** Mirrors AdminMailSection::summary(): the first direct receiver and how many more, `to` receivers first. */
+export function adminMailSummary(data) {
+  const receivers = (Array.isArray(data.receivers) ? data.receivers : [])
+    .filter((receiver) => typeof receiver?.email === 'string' && receiver.email.trim() !== '');
+  const ordered = [
+    ...receivers.filter((receiver) => (receiver.receiverType ?? 'to') === 'to'),
+    ...receivers.filter((receiver) => (receiver.receiverType ?? 'to') !== 'to'),
+  ];
+  const mode = data.adminMailMode ?? 'per_submission';
+  const state = mode === 'none' ? 'off' : ordered.length === 0 ? 'missing' : mode === 'daily_digest' ? 'daily' : 'on';
+
+  return {
+    key: 'yiggle_hive.form.email.section_admin_summary',
+    parameters: { state, to: ordered[0]?.email ?? '', more: Math.max(0, ordered.length - 1) },
+  };
+}
+
+/** Mirrors CustomerMailSection::summary(). */
+export function customerMailSummary(data) {
+  const label = fieldLabel(data.steps, data.customerEmailToField);
+  const state = !isOn(data.sendCustomerMails) ? 'off' : label === null ? 'missing' : 'on';
+
+  return {
+    key: 'yiggle_hive.form.email.section_customer_summary',
+    parameters: { state, field: label ?? '' },
+  };
+}
+
+export const MAIL_SETTINGS_EXTENSIONS = {
+  'mail.admin_mail': { summary: adminMailSummary, attention: needsAttention },
+  'mail.customer_mail': { summary: customerMailSummary, attention: needsAttention },
+};

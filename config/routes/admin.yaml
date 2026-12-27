@@ -1,0 +1,3 @@
+hive_admin_api:
+  resource: admin
+  type: yiggle_hive

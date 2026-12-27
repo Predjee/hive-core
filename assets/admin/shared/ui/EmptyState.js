@@ -1,0 +1,26 @@
+import React from 'react';
+import { color } from './tokens';
+import styles from './EmptyState.scss';
+
+const h = React.createElement;
+
+// Two stacked cards with a badge: a plus for "something goes here", a check for "nothing needs doing".
+const illustration = (wash, badge, mark, markColor) => h('svg', { width: 96, height: 72, viewBox: '0 0 96 72', fill: 'none', 'aria-hidden': 'true', focusable: 'false' },
+  h('rect', { x: 18, y: 6, width: 60, height: 22, rx: 8, fill: color.sunk }),
+  h('rect', { x: 10, y: 18, width: 76, height: 28, rx: 9, fill: color.paper, stroke: color.lineStrong, strokeWidth: 2 }),
+  h('rect', { x: 18, y: 26, width: 12, height: 12, rx: 4, fill: wash }),
+  h('path', { d: 'M36 29h28M36 35h18', stroke: color.lineStrong, strokeWidth: 3, strokeLinecap: 'round' }),
+  h('circle', { cx: 72, cy: 52, r: 13, fill: badge }),
+  h('path', { d: mark, stroke: markColor, strokeWidth: 2.5, strokeLinecap: 'round', strokeLinejoin: 'round' }));
+
+const addIllustration = illustration(color.accentWash, color.accent, 'M72 46v12M66 52h12', color.ink);
+const allClearIllustration = illustration(color.okWash, color.ok, 'm66 52 4 4 8-8', color.paper);
+
+/** With `allClear`, a list of problems that has none. */
+export default function EmptyState({ title, text = null, action = null, allClear = false, ...attributes }) {
+  return h('div', { 'data-hive-empty': '', ...attributes, className: styles.empty },
+    allClear ? allClearIllustration : addIllustration,
+    h('p', { className: styles.title }, title),
+    text ? h('p', { className: styles.text }, text) : null,
+    action ? h('div', { className: styles.action }, action) : null);
+}

@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Shared\Infrastructure\Sulu;
+
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Yiggle\Hive\Shared\Application\Check\CheckResult;
+use Yiggle\Hive\Shared\Application\Check\SetupCheckInterface;
+
+/**
+ * @internal
+ */
+final readonly class AdminBuildCheck implements SetupCheckInterface
+{
+    private const string LABEL = 'Sulu admin build';
+
+    /**
+     * Survives minification as a string.
+     */
+    private const string MARKER = 'yiggle_hive.processing_overview';
+
+    private const string BUILDER_MARKER = 'hive_steps_builder';
+
+    private const string FIX = 'Import the bundle in assets/admin/app.js and run bin/adminconsole sulu:admin:update-build.';
+
+    /**
+     * @param array{enable_sulu: bool} $config
+     */
+    public function __construct(
+        #[Autowire(param: 'kernel.project_dir')]
+        private string $projectDir,
+        #[Autowire(param: 'yiggle_hive.config')]
+        private array $config,
+    ) {
+    }
+
+    #[\Override]
+    public function check(): array
+    {
+        if (! $this->config['enable_sulu']) {
+            return [CheckResult::skipped(self::LABEL, 'Sulu integration is disabled (enable_sulu: false).')];
+        }
+
+        $buildDir = $this->projectDir . '/public/build/admin';
+        $manifest = @file_get_contents($buildDir . '/manifest.json');
+        if ($manifest === false) {
+            return [CheckResult::error(self::LABEL, 'No admin build found in public/build/admin. ' . self::FIX)];
+        }
+
+        $entries = json_decode($manifest, true);
+        $mainJs = \is_array($entries) && \is_string($entries['main.js'] ?? null) ? basename($entries['main.js']) : null;
+        $script = $mainJs !== null ? @file_get_contents($buildDir . '/' . $mainJs) : false;
+        if ($script === false) {
+            return [CheckResult::error(self::LABEL, 'The admin build has no readable main.js. ' . self::FIX)];
+        }
+
+        if (! str_contains($script, self::MARKER)) {
+            return [CheckResult::error(self::LABEL, 'The admin build does not contain the bundle admin. ' . self::FIX)];
+        }
+
+        if (! str_contains($script, self::BUILDER_MARKER)) {
+            return [CheckResult::error(self::LABEL, 'The admin build has no form builder yet. ' . self::FIX)];
+        }
+
+        return [CheckResult::ok(self::LABEL, 'The admin build contains the bundle admin; rebuild it after a bundle update that changes assets/admin.')];
+    }
+}

@@ -1,0 +1,23 @@
+@import '../../shared/ui/tokens.scss';
+
+.picture {
+    display: block;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border: 1px solid $color-line;
+    border-radius: $radius-field;
+    object-fit: cover;
+}
+
+.none {
+    border-color: transparent;
+    background: $color-sunk;
+}
+
+.badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $space-xs;
+    margin-top: 2px;
+}

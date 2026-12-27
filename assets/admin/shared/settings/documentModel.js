@@ -1,0 +1,244 @@
+// Free of React and Sulu so node tests cover it. A schema comes from /admin/api/hive/settings-schema/{screen}.
+
+export const DISPLAY_TYPES = ['hive_view_link', 'hive_invoice_number_preview', 'hive_tax_rates'];
+
+/** The state of a record that does not exist yet. */
+export const NOT_SAVED_YET = 'yiggle_hive.settings.not_saved_yet';
+
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** Stable for the overview's *Change* links. */
+export function sectionId(section, index) {
+  const key = typeof section?.key === 'string' && section.key !== '' ? section.key : `part-${index}`;
+
+  return `section-${key.replace(/[^A-Za-z0-9_-]/g, '-')}`;
+}
+
+export function valueNames(section) {
+  return (section?.fields ?? []).filter((field) => !DISPLAY_TYPES.includes(field.type)).map((field) => field.name);
+}
+
+/** From Sulu's form store errors keyed by field name. */
+export function errorSections(sections, errors) {
+  const failing = new Set();
+  if (errors === null || typeof errors !== 'object') {
+    return failing;
+  }
+  sections.forEach((section, index) => {
+    if ((section.fields ?? []).some((field) => errors[field.name] !== undefined && errors[field.name] !== null)) {
+      failing.add(sectionId(section, index));
+    }
+  });
+
+  return failing;
+}
+
+/**
+ * All of them after a save attempt, before that only those of fields the editor left, so a new screen does not open
+ * full of complaints.
+ */
+export function shownErrors(errors, { showAll = false, finished = [] } = {}) {
+  if (errors === null || typeof errors !== 'object') {
+    return {};
+  }
+  const left = new Set(finished);
+
+  return Object.fromEntries(Object.entries(errors).filter(([name, error]) => error !== undefined && error !== null && (showAll || left.has(name))));
+}
+
+/** `property` names the payload key, possibly with a path behind it. */
+export function serverErrorTarget(sections, error) {
+  const property = typeof error?.property === 'string' ? error.property.split(/[.[/]/)[0] : '';
+  if (property === '') {
+    return null;
+  }
+  for (const [index, section] of sections.entries()) {
+    if ((section.fields ?? []).some((field) => field.name === property)) {
+      return { sectionId: sectionId(section, index), field: property };
+    }
+  }
+
+  return null;
+}
+
+export function summaryOf(summaries, section) {
+  if (summaries === null || typeof summaries !== 'object') {
+    return null;
+  }
+  const summary = summaries[section.key] ?? summaries[section.name];
+  if (typeof summary?.key !== 'string' || summary.key === '') {
+    return null;
+  }
+  const parameters = summary.parameters !== null && typeof summary.parameters === 'object' && !Array.isArray(summary.parameters)
+    ? summary.parameters
+    : {};
+
+  return { key: summary.key, parameters };
+}
+
+/**
+ * An error outweighs a change, a change outweighs needing attention.
+ *
+ * @param {{changed?: Set<string>, errors?: Set<string>, attention?: Set<string>, summaries?: object}} state
+ */
+export function indexEntries(sections, state = {}) {
+  const { changed = new Set(), errors = new Set(), attention = new Set(), summaries = null } = state;
+
+  return sections.flatMap((section, index) => {
+    if (typeof section.title !== 'string' || section.title === '') {
+      return [];
+    }
+    const id = sectionId(section, index);
+    const mark = errors.has(id) ? 'error' : changed.has(id) ? 'changed' : attention.has(id) ? 'attention' : null;
+
+    return [{ id, title: section.title, summary: summaryOf(summaries, section), mark, technical: section.technical === true }];
+  });
+}
+
+/**
+ * The last one whose top passed the offset, or the last one when the page is at the bottom, so a short last section can
+ * still become current.
+ *
+ * @param {Array<{id: string, top: number}>} tops
+ */
+export function currentSection(tops, offset, atBottom) {
+  if (tops.length === 0) {
+    return null;
+  }
+  if (atBottom) {
+    return tops[tops.length - 1].id;
+  }
+  let current = tops[0].id;
+  for (const { id, top } of tops) {
+    if (top <= offset) {
+      current = id;
+    }
+  }
+
+  return current;
+}
+
+export function isReadOnly(section, data) {
+  return Array.isArray(data?._readOnly) && typeof section?.key === 'string' && data._readOnly.includes(section.key);
+}
+
+/** Such as the payment parts of a free form: the document and its index leave them out. */
+export function emptySections(sections, data, evaluate) {
+  const empty = new Set();
+  sections.forEach((section, index) => {
+    const fields = section.fields ?? [];
+    if (fields.length > 0 && !fields.some((field) => isVisible(field, data, evaluate))) {
+      empty.add(sectionId(section, index));
+    }
+  });
+
+  return empty;
+}
+
+export function isVisible(field, data, evaluate) {
+  if (typeof field?.visibleCondition !== 'string' || field.visibleCondition === '') {
+    return true;
+  }
+  try {
+    return Boolean(evaluate(field.visibleCondition, data));
+  } catch {
+    return true;
+  }
+}
+
+/** A condition that fails to evaluate leaves the field editable. */
+export function isDisabled(field, data, evaluate) {
+  if (typeof field?.disabledCondition !== 'string' || field.disabledCondition === '') {
+    return false;
+  }
+  try {
+    return Boolean(evaluate(field.disabledCondition, data));
+  } catch {
+    return false;
+  }
+}
+
+export function saveState(changedCount, isNew = false) {
+  if (changedCount === 0 && isNew) {
+    return { key: NOT_SAVED_YET, parameters: {} };
+  }
+
+  return changedCount === 0
+    ? { key: 'yiggle_hive.settings.all_saved', parameters: {} }
+    : { key: 'yiggle_hive.settings.changed', parameters: { count: changedCount } };
+}
+
+const isSummary = (summary) => typeof summary?.key === 'string' && summary.key !== '';
+
+/**
+ * A section's client formula while it gives a sentence, otherwise the server's; a formula that throws falls back to the
+ * server's sentence.
+ *
+ * @param {(sectionKey: string) => ({summary?: Function}|null)} extensionOf
+ */
+export function liveSummaries(sections, data, serverSummaries, extensionOf) {
+  const server = serverSummaries !== null && typeof serverSummaries === 'object' ? serverSummaries : {};
+  const summaries = { ...server };
+  sections.forEach((section) => {
+    const formula = typeof section?.key === 'string' ? extensionOf(section.key)?.summary : undefined;
+    if (typeof formula !== 'function') {
+      return;
+    }
+    try {
+      const summary = formula(data ?? {}, summaryOf(server, section));
+      if (isSummary(summary)) {
+        summaries[section.key] = summary;
+      }
+    } catch {
+    }
+  });
+
+  return summaries;
+}
+
+/** A section whose notes throw adds none. */
+export function fieldNotes(sections, data, extensionOf, now = new Date(), saved = {}) {
+  const notes = {};
+  sections.forEach((section) => {
+    const notesOf = typeof section?.key === 'string' ? extensionOf(section.key)?.notes : undefined;
+    if (typeof notesOf !== 'function') {
+      return;
+    }
+    try {
+      Object.entries(notesOf(data ?? {}, now, section, saved ?? {}) ?? {}).forEach(([name, note]) => {
+        if (isSummary(note)) {
+          notes[name] = { tone: note.tone === 'attention' ? 'attention' : 'info', key: note.key, parameters: note.parameters ?? {} };
+        }
+      });
+    } catch {
+      // A note is a hint; without it the setting still works.
+    }
+  });
+
+  return notes;
+}
+
+export function requestedSectionId(sections, requestedKey) {
+  const index = sections.findIndex((section) => section.key === requestedKey && typeof section.title === 'string' && section.title !== '');
+
+  return index === -1 ? null : sectionId(sections[index], index);
+}
+
+export function attentionSections(sections, data, summaries, extensionOf) {
+  const attention = new Set();
+  sections.forEach((section, index) => {
+    const needs = typeof section?.key === 'string' ? extensionOf(section.key)?.attention : undefined;
+    if (typeof needs !== 'function') {
+      return;
+    }
+    try {
+      if (needs(data ?? {}, summaryOf(summaries, section), section) === true) {
+        attention.add(sectionId(section, index));
+      }
+    } catch {
+      // Without the mark the section still works.
+    }
+  });
+
+  return attention;
+}

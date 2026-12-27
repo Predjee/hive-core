@@ -1,0 +1,120 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Shared\Infrastructure\Console;
+
+use Doctrine\DBAL\Exception\TableNotFoundException;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
+use Yiggle\Hive\Shared\Application\Check\CheckResult;
+use Yiggle\Hive\Shared\Application\Check\CheckStatus;
+use Yiggle\Hive\Shared\Application\Check\SetupCheckInterface;
+
+/**
+ * @internal
+ */
+#[AsCommand(
+    name: 'yiggle:hive:check',
+    description: 'Check the host setup: migrations, Messenger, admin build, uploads, mailer and Commerce.',
+    help: <<<'HELP'
+        Runs every setup check and exits non-zero when one fails, so deploy and CI scripts can stop on it.
+
+          <info>php %command.full_name%</info>            fails on errors
+          <info>php %command.full_name% --strict</info>   fails on warnings too
+        HELP,
+)]
+final class CheckCommand extends Command
+{
+    /**
+     * @param iterable<SetupCheckInterface> $checks
+     */
+    public function __construct(
+        #[AutowireIterator(SetupCheckInterface::class)]
+        private readonly iterable $checks,
+    ) {
+        parent::__construct();
+    }
+
+    #[\Override]
+    protected function configure(): void
+    {
+        $this->addOption('strict', null, InputOption::VALUE_NONE, 'Treat warnings as failures.');
+    }
+
+    #[\Override]
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        $io = new SymfonyStyle($input, $output);
+        $strict = (bool) $input->getOption('strict');
+
+        $failed = 0;
+        $warnings = 0;
+        $rows = [];
+        foreach ($this->results() as $result) {
+            $failed += $result->status->fails($strict) ? 1 : 0;
+            $warnings += $result->status === CheckStatus::Warning ? 1 : 0;
+            $rows[] = [self::badge($result), $result->label, $result->message];
+        }
+
+        $io->title('Yiggle Hive setup check');
+        $io->table(['', 'Check', 'Result'], $rows);
+
+        return self::conclude($io, $failed, $warnings);
+    }
+
+    private static function conclude(SymfonyStyle $io, int $failed, int $warnings): int
+    {
+        if ($failed > 0) {
+            $io->error(\sprintf('%d check(s) failed.', $failed));
+
+            return Command::FAILURE;
+        }
+
+        if ($warnings > 0) {
+            $io->warning(\sprintf('All checks passed with %d warning(s).', $warnings));
+
+            return Command::SUCCESS;
+        }
+
+        $io->success('All checks passed.');
+
+        return Command::SUCCESS;
+    }
+
+    private static function badge(CheckResult $result): string
+    {
+        return match ($result->status) {
+            CheckStatus::Ok => '<info>OK</info>',
+            CheckStatus::Skipped => '<comment>SKIP</comment>',
+            CheckStatus::Warning => '<comment>WARN</comment>',
+            CheckStatus::Error => '<error>FAIL</error>',
+        };
+    }
+
+    /**
+     * @return iterable<CheckResult>
+     */
+    private function results(): iterable
+    {
+        foreach ($this->checks as $check) {
+            try {
+                yield from $check->check();
+            } catch (TableNotFoundException) {
+                yield CheckResult::error(self::nameOf($check), 'Its tables are not there yet. Run "bin/console doctrine:migrations:migrate".');
+            } catch (\Throwable $problem) {
+                yield CheckResult::error(self::nameOf($check), $problem->getMessage());
+            }
+        }
+    }
+
+    private static function nameOf(SetupCheckInterface $check): string
+    {
+        return new \ReflectionClass($check)->getShortName();
+    }
+}

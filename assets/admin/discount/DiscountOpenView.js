@@ -1,0 +1,37 @@
+import React from 'react';
+import { Loader } from 'sulu-admin-bundle/components';
+import { ResourceRequester } from 'sulu-admin-bundle/services';
+import { translate } from 'sulu-admin-bundle/utils';
+import { Note } from '../shared/ui';
+import classes from './DiscountOpenView.scss';
+import { viewOfKind } from './discountKinds';
+import { withHelp } from '../shared/help';
+
+const h = React.createElement;
+
+// The server says which, then its details view opens.
+class DiscountOpenView extends React.Component {
+  state = { failed: false };
+
+  componentDidMount() {
+    const { route, router } = this.props;
+    ResourceRequester.get(route.options.resourceKey, { id: router.attributes.id })
+      .then((discount) => router.redirect(viewOfKind(discount.kind, route.options), { id: discount.id }))
+      .catch(() => this.setState({ failed: true }));
+  }
+
+  render() {
+    return this.state.failed
+      ? h('div', { role: 'alert', className: classes.problem }, h(Note, { tone: 'attention' }, translate('yiggle_hive.commerce.discount_codes.open_failed')))
+      : h(Loader);
+  }
+}
+
+export default withHelp(DiscountOpenView, function () {
+  const { route, router } = this.props;
+
+  return {
+    backButton: { onClick: () => router.navigate(route.options.backView) },
+    items: [],
+  };
+});

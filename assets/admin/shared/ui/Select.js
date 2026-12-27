@@ -1,0 +1,38 @@
+import React from 'react';
+import { classNames } from './components';
+import fieldStyles from './field.scss';
+import Icon from './Icon';
+import { keyOfValue, selectEntries, valueOfKey } from './selectOptions';
+import styles from './Select.scss';
+
+const h = React.createElement;
+
+/**
+ * `pill` is a part of a sentence ("Show if [Distance] [is] [10 km]"), as wide as its choice. `items` are options
+ * `{value, label, disabled?}` and groups `{label, options}`; values keep their type. Name it with a `<label for>` or
+ * `aria-label`.
+ */
+export default function Select({
+  id, value, items, placeholder, shape = 'field', disabled = false, invalid = false, onChange, onBlur, ...attributes
+}) {
+  const { entries, sections } = selectEntries(items);
+  const key = keyOfValue(entries, value);
+  const option = (entry) => h('option', { key: entry.key, value: entry.key, disabled: entry.disabled }, entry.label);
+
+  return h('span', { className: classNames(styles.select, shape === 'pill' && styles.pill) },
+    h('select', {
+      ...attributes,
+      id,
+      className: classNames(fieldStyles.input, styles.control),
+      value: key,
+      disabled,
+      'aria-invalid': invalid ? 'true' : undefined,
+      onChange: (event) => onChange(valueOfKey(entries, event.target.value)),
+      onBlur,
+    },
+    key === '' || placeholder ? h('option', { value: '', disabled: true, hidden: key !== '' }, placeholder ?? '') : null,
+    sections.map((section, index) => (Array.isArray(section.options)
+      ? h('optgroup', { key: `group-${index}`, label: section.label }, section.options.map(option))
+      : option(section)))),
+    h(Icon, { name: 'chevronDown', size: shape === 'pill' ? 16 : 18 }));
+}

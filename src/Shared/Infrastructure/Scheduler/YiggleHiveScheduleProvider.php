@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Shared\Infrastructure\Scheduler;
+
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Scheduler\Attribute\AsSchedule;
+use Symfony\Component\Scheduler\RecurringMessage;
+use Symfony\Component\Scheduler\Schedule;
+use Symfony\Component\Scheduler\ScheduleProviderInterface;
+use Symfony\Contracts\Cache\CacheInterface;
+use Yiggle\Hive\Shared\Application\Schedule\ScheduledTasksInterface;
+use Yiggle\Hive\Shared\Application\Time\ServerTimeZone;
+use Yiggle\Hive\Shared\Application\Time\SiteTimeZoneInterface;
+
+/**
+ * @internal
+ */
+#[AsSchedule('yiggle_hive')]
+final readonly class YiggleHiveScheduleProvider implements ScheduleProviderInterface
+{
+    /**
+     * @param iterable<ScheduledTasksInterface> $tasks
+     */
+    public function __construct(
+        #[Autowire(service: 'cache.app')]
+        private CacheInterface $state,
+        #[Autowire(service: 'lock.factory')]
+        private LockFactory $locks,
+        #[AutowireIterator(ScheduledTasksInterface::class)]
+        private iterable $tasks = [],
+        private SiteTimeZoneInterface $site = new ServerTimeZone(),
+    ) {
+    }
+
+    #[\Override]
+    public function getSchedule(): Schedule
+    {
+        $schedule = new Schedule();
+        $timeZone = $this->site->timeZone();
+        foreach ($this->tasks as $provider) {
+            foreach ($provider->tasks() as $task) {
+                $schedule->add(RecurringMessage::cron($task->cron, $task->message, $timeZone));
+            }
+        }
+
+        // Without stored state a worker only sees runs after its own start, so a cron-started
+        // worker (`--time-limit=55`) would miss a nightly run; the state lets it catch up once.
+        return $schedule
+            ->stateful($this->state)
+            ->processOnlyLastMissedRun(true)
+            ->lock($this->locks->createLock('yiggle_hive.schedule'));
+    }
+}
